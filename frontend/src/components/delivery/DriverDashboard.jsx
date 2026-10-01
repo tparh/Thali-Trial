@@ -26,10 +26,10 @@ export function DriverDashboard({ user }) {
         setProfile(profRes.data);
       } catch (err) {
         if (err.status === 404) {
-          // Auto-onboard default driver profile location
+          // Auto-onboard default driver profile location to Nagpur (79.0882, 21.1458)
           const initRes = await apiClient('/api/v1/delivery/profile', {
             method: 'PATCH',
-            body: { isOnline: true, longitude: 72.8780, latitude: 19.0762 }
+            body: { isOnline: true, longitude: 79.0882, latitude: 21.1458 }
           });
           setProfile(initRes.data);
         } else {
@@ -68,8 +68,8 @@ export function DriverDashboard({ user }) {
         method: 'PATCH',
         body: {
           isOnline: newOnline,
-          longitude: profile.currentLocation?.coordinates?.[0] || 72.8780,
-          latitude: profile.currentLocation?.coordinates?.[1] || 19.0762
+          longitude: profile.currentLocation?.coordinates?.[0] || 79.0882,
+          latitude: profile.currentLocation?.coordinates?.[1] || 21.1458
         }
       });
       setProfile(res.data);
@@ -197,19 +197,40 @@ export function DriverDashboard({ user }) {
             )}
           </div>
 
-          {/* Embedded Driver Telemetry GPS Simulator */}
-          {activeOrderId && (
-            <div className="mt-4 pt-3 border-t border-emerald-800/60">
-              <DriverSimulatorConsole
-                orderId={activeOrderId}
-                driverToken={getAuthToken()}
-                startLat={profile?.currentLocation?.coordinates?.[1] || 19.0596}
-                startLng={profile?.currentLocation?.coordinates?.[0] || 72.8361}
-                endLat={19.0700}
-                endLng={72.8500}
-              />
-            </div>
-          )}
+          {/* Embedded Driver Telemetry GPS Simulator with visual journey route */}
+          {activeOrderId && (() => {
+            const isPickedUp = activeDelivery.status === 'PICKED_UP';
+            const driverLat = profile?.currentLocation?.coordinates?.[1] || 21.1408;
+            const driverLng = profile?.currentLocation?.coordinates?.[0] || 79.0669;
+            const restLat = 21.1420;
+            const restLng = 79.0680;
+            const customerLat = 21.1458;
+            const customerLng = 79.0882;
+
+            const startLat = isPickedUp ? restLat : driverLat;
+            const startLng = isPickedUp ? restLng : driverLng;
+            const endLat = isPickedUp ? customerLat : restLat;
+            const endLng = isPickedUp ? customerLng : restLng;
+
+            return (
+              <div className="mt-4 pt-3 border-t border-emerald-800/60 space-y-2">
+                <div className="p-3 bg-gray-900/80 rounded-lg border border-emerald-500/30 text-xs flex justify-between items-center">
+                  <span className="font-bold text-emerald-300">
+                    {isPickedUp ? '🚗 Route Phase: Restaurant ➔ Customer Address' : '🚗 Route Phase: Driver ➔ Pickup Restaurant'}
+                  </span>
+                  <span className="text-gray-400 text-[11px]">Nagpur GPS Grid</span>
+                </div>
+                <DriverSimulatorConsole
+                  orderId={activeOrderId}
+                  driverToken={getAuthToken()}
+                  startLat={startLat}
+                  startLng={startLng}
+                  endLat={endLat}
+                  endLng={endLng}
+                />
+              </div>
+            );
+          })()}
         </div>
       )}
 

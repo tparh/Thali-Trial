@@ -8,7 +8,8 @@ const menuItemSchema = new Schema(
     name: { type: String, required: true, trim: true },
     description: { type: String, trim: true },
     priceInPaise: { type: Number, required: true, min: 0 },
-    imageUrl: { type: String, trim: true }
+    imageUrl: { type: String, trim: true },
+    isAvailable: { type: Boolean, default: true }
   },
   { timestamps: true }
 );

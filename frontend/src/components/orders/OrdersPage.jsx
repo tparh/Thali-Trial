@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { apiClient, getAuthToken } from '../../services/apiClient';
 import { useCart } from '../../context/CartContext';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
-import { ShoppingBag, Clock, CheckCircle2, AlertTriangle, CreditCard, ShieldCheck, Trash2 } from 'lucide-react';
+import { ShoppingBag, Clock, CheckCircle2, AlertTriangle, CreditCard, ShieldCheck, Trash2, RefreshCw, Loader2 } from 'lucide-react';
 import { RealtimeTracker } from '../RealtimeTracker';
+import { rupeesToPaise } from '../../utils/money';
 
 export function OrdersPage({ user, onRequireAuth }) {
   const { cart, updateQuantity, clearCart, subtotalInPaise, deliveryFeeInPaise, totalInPaise } = useCart();
@@ -17,55 +18,55 @@ export function OrdersPage({ user, onRequireAuth }) {
   const [processingPayment, setProcessingPayment] = useState(false);
   const [error, setError] = useState(null);
   const [orderFilter, setOrderFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
+  const [orderBeingCancelled, setOrderBeingCancelled] = useState(null); // For debouncing cancel clicks
 
   const [address, setAddress] = useState({
-    street: '123 Marine Drive',
-    city: 'Mumbai',
+    street: '123 Hanuman Nagar',
+    city: 'Nagpur',
     state: 'MH',
-    zipCode: '400001'
+    zipCode: '440024'
   });
 
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     try {
       const res = await apiClient('/api/v1/orders/my-orders');
-      if (res.data?.orders) {
-        setOrders(res.data.orders);
-        if (!selectedOrder && res.data.orders.length > 0) {
-          setSelectedOrder(res.data.orders[0]);
-        }
+      const fetchedOrders = res.data?.orders || [];
+      setOrders(fetchedOrders);
+      if (!selectedOrder && fetchedOrders.length > 0) {
+        setSelectedOrder(fetchedOrders[0]);
       }
     } catch (err) {
       setError(err.message || 'Failed to load order history');
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     if (user) {
       fetchOrders();
       const interval = setInterval(() => {
         fetchOrders();
-      }, 8000);
+      }, 10000); // Refresh every 10 seconds instead of 8 to reduce API calls
       return () => clearInterval(interval);
     }
-  }, [user]);
+  }, [user, fetchOrders]);
 
-  const handleCheckoutAndPay = async (e) => {
+  const handleCheckoutAndPay = useCallback(async (e) => {
     e.preventDefault();
     if (!user) {
       onRequireAuth();
       return;
     }
-    if (cart.items.length === 0) return;
-
+    if (cart.items.length === 0) {
+      setError('Your cart is empty');
+      return;
+    }
     setPlacingOrder(true);
     setError(null);
-
     try {
-      // 1. Create order (Initial status: PENDING_PAYMENT)
       const orderPayload = {
         restaurantId: cart.restaurantId,
         items: cart.items.map((i) => ({ menuItemId: i._id, quantity: i.quantity })),
@@ -79,7 +80,6 @@ export function OrdersPage({ user, onRequireAuth }) {
 
       const newOrder = orderRes.data;
 
-      // 2. Initialize Payment Session (Idempotent)
       const idempotencyKey = `pay_ik_${newOrder._id}_${Date.now()}`;
       const payRes = await apiClient('/api/v1/payments/initialize', {
         method: 'POST',
@@ -96,23 +96,22 @@ export function OrdersPage({ user, onRequireAuth }) {
         payment: payRes.data.payment,
         providerSession: payRes.data.providerSession
       });
-
-      await fetchOrders();
     } catch (err) {
-      setError(err.message || 'Checkout failed');
+      const message = err.response?.data?.error?.message || err.message || 'Checkout failed';
+      setError(message);
     } finally {
       setPlacingOrder(false);
     }
-  };
+  }, [user, cart, address]);
 
-  const handleSimulateMockWebhook = async (status) => {
+  const handleSimulateMockWebhook = useCallback(async (status) => {
     if (!activePaymentSession) return;
     setProcessingPayment(true);
     try {
       const { providerSession, order, payment } = activePaymentSession;
 
       const webhookPayload = {
-        eventId: `evt_ui_${Date.now()}`,
+        eventId: `evt_ui_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
         eventType: status === 'SUCCESS' ? 'payment.success' : 'payment.failed',
         providerPaymentId: providerSession.providerPaymentId,
         status,
@@ -120,31 +119,30 @@ export function OrdersPage({ user, onRequireAuth }) {
         reason: status === 'FAILED' ? 'Simulated card rejection' : undefined
       };
 
-      const res = await fetch('http://localhost:5000/api/v1/payments/webhook', {
+      await apiClient('/api/v1/payments/webhook', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           'x-webhook-signature': await generateClientHmacSignature(webhookPayload)
         },
-        body: JSON.stringify(webhookPayload)
+        body: webhookPayload
       });
-
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Webhook simulation failed');
 
       setActivePaymentSession(null);
       await fetchOrders();
 
+      // Get updated order details
       const updatedOrderRes = await apiClient(`/api/v1/orders/${order._id}`);
       setSelectedOrder(updatedOrderRes.data);
+      void 0; // updated order applied to selection below
     } catch (err) {
-      alert(`Payment Simulation Error: ${err.message}`);
+      const message = err.message || 'Payment simulation failed';
+      alert(`Payment Simulation Error: ${message}`);
     } finally {
       setProcessingPayment(false);
     }
-  };
+  }, [activePaymentSession, fetchOrders]);
 
-  const generateClientHmacSignature = async (payload) => {
+  const generateClientHmacSignature = useCallback(async (payload) => {
     const secret = 'mock_whsec_food_delivery_2026_super_secret';
     const encoder = new TextEncoder();
     const key = await crypto.subtle.importKey(
@@ -162,25 +160,35 @@ export function OrdersPage({ user, onRequireAuth }) {
     return Array.from(new Uint8Array(signatureBuffer))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
-  };
+  }, []);
 
-  const handleCancelOrder = async (orderId) => {
+  const handleCancelOrder = useCallback(async (orderId) => {
+    if (orderBeingCancelled) return; // Prevent rapid clicks
     if (!window.confirm('Are you sure you want to cancel this order?')) return;
+    setOrderBeingCancelled(orderId);
     try {
       const res = await apiClient(`/api/v1/orders/${orderId}/cancel`, {
         method: 'POST',
         body: { reason: 'Cancelled by customer' }
       });
       const updatedOrder = res.data || { _id: orderId, status: 'CANCELLED' };
-      setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status: 'CANCELLED' } : o)));
+
+      // Update local state
+      setOrders(prev => prev.map((o) => (o._id === orderId ? { ...o, status: 'CANCELLED' } : o)));
       if (selectedOrder?._id === orderId) {
-        setSelectedOrder((prev) => ({ ...prev, status: 'CANCELLED' }));
+        setSelectedOrder(prev => ({ ...prev, status: 'CANCELLED' }));
       }
-      await fetchOrders();
+      
+      // Fix: clear payment UI if it belongs to the cancelled order
+      if (activePaymentSession && activePaymentSession.order._id === orderId) {
+        setActivePaymentSession(null);
+      }
     } catch (err) {
       alert(err.message || 'Failed to cancel order');
+    } finally {
+      setOrderBeingCancelled(null);
     }
-  };
+  }, []);
 
   const formatRupees = (paise) =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(
@@ -221,7 +229,7 @@ export function OrdersPage({ user, onRequireAuth }) {
         <h2 className="text-xl font-bold text-white">Your Cart & Orders</h2>
         {user && (
           <Button size="sm" variant="secondary" onClick={fetchOrders}>
-            Refresh History
+            <RefreshCw size={16} /> Refresh History
           </Button>
         )}
       </div>
@@ -236,7 +244,7 @@ export function OrdersPage({ user, onRequireAuth }) {
         {/* Active Cart & Checkout */}
         <Card title="Active Cart & Checkout" icon={ShoppingBag}>
           {cart.items.length === 0 ? (
-            <div className="empty-cart p-6 text-center text-gray-400 space-y-2">
+            <div className="empty-cart p-6 text-center text-gray-400 space-y-3">
               <ShoppingBag size={36} className="mx-auto text-amber-500/60" />
               <p className="font-semibold text-gray-300">Your cart is currently empty.</p>
               <p className="text-xs text-gray-500">Discover delicious thalis and dishes above to build your order.</p>
@@ -336,7 +344,7 @@ export function OrdersPage({ user, onRequireAuth }) {
                 className="w-full mt-4"
                 disabled={placingOrder}
               >
-                {placingOrder ? 'Initializing Order...' : `Proceed to Pay • ${formatRupees(totalInPaise)}`}
+                {placingOrder ? (<> <Loader2 className="mr-2" size={16} /> Initializing Order...</>) : `Proceed to Pay • ${formatRupees(totalInPaise)}`}
               </Button>
             </form>
           )}
@@ -449,7 +457,7 @@ export function OrdersPage({ user, onRequireAuth }) {
                 onClick={() => handleSimulateMockWebhook('SUCCESS')}
                 disabled={processingPayment}
               >
-                <ShieldCheck size={16} /> {processingPayment ? 'Confirming Payment...' : 'Complete Payment Success'}
+                <ShieldCheck size={16} /> {processingPayment ? (<> <Loader2 size={16} className="mr-2" /> Confirming Payment...</>) : 'Complete Payment Success'}
               </Button>
 
               <Button

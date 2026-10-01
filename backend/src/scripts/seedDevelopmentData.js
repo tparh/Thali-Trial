@@ -12,28 +12,28 @@ export const DEMO_USERS = [
     email: 'customer.demo@thalitrail.test',
     password: 'devpassword123',
     role: 'CUSTOMER',
-    phoneNumber: '+91 98230 12345'
+    phone: '+91 98230 12345'
   },
   {
     name: 'Chef Rajesh Ranade (Owner Demo)',
     email: 'owner.demo@thalitrail.test',
     password: 'devpassword123',
     role: 'RESTAURANT_OWNER',
-    phoneNumber: '+91 98230 67890'
+    phone: '+91 98230 67890'
   },
   {
     name: 'Amit Verma (Driver Demo)',
     email: 'driver.demo@thalitrail.test',
     password: 'devpassword123',
     role: 'DELIVERY_PARTNER',
-    phoneNumber: '+91 98230 54321'
+    phone: '+91 98230 54321'
   },
   {
     name: 'Admin System (Admin Demo)',
     email: 'admin.demo@thalitrail.test',
     password: 'devpassword123',
     role: 'ADMIN',
-    phoneNumber: '+91 98230 99999'
+    phone: '+91 98230 99999'
   }
 ];
 
@@ -239,7 +239,7 @@ export async function seedAllData() {
     } else {
       user.name = uData.name;
       user.role = uData.role;
-      user.phoneNumber = uData.phoneNumber;
+      user.phone = uData.phone;
       await user.save();
     }
     seededUsers[uData.role] = user;
@@ -325,9 +325,10 @@ export async function seedAllData() {
 export async function autoSeedIfMissing() {
   try {
     const customerCount = await User.countDocuments({ email: 'customer.demo@thalitrail.test' });
-    const restaurantCount = await Restaurant.countDocuments();
-    if (customerCount === 0 || restaurantCount === 0) {
-      console.log('[SEED] Demo accounts or restaurants missing in MongoDB. Auto-running seed...');
+    // Check specifically for Nagpur demo restaurants, not any restaurant
+    const nagpurCount = await Restaurant.countDocuments({ 'address.city': 'Nagpur' });
+    if (customerCount === 0 || nagpurCount < 12) {
+      console.log('[SEED] Demo accounts or Nagpur restaurants missing in MongoDB. Auto-running seed...');
       await seedAllData();
     }
   } catch (err) {

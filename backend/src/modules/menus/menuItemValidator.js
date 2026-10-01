@@ -15,7 +15,8 @@ export const validateUpdateItem = [
   body('name').optional().isString().isLength({ min: 1, max: 100 }).trim(),
   body('description').optional().isString().isLength({ max: 500 }).trim(),
   body('priceInPaise').optional().isInt({ min: 0 }).toInt(),
-  body('imageUrl').optional().isURL().trim()
+  body('imageUrl').optional().isURL().trim(),
+  body('isAvailable').optional().isBoolean().toBoolean()
 ];
 
 export const validatePagination = [

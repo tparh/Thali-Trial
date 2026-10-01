@@ -38,14 +38,24 @@ export const apiClient = async (endpoint, options = {}) => {
     const response = await fetch(`${BASE_URL}${endpoint}`, config);
     clearTimeout(timeoutId);
 
-    const data = await response.json();
+    let data = null;
+    if (response.status !== 204) {
+      const text = await response.text();
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch (e) {
+          throw new Error('Failed to parse JSON response');
+        }
+      }
+    }
 
     if (!response.ok) {
-      const error = new Error(data.error?.message || 'API request failed');
+      const error = new Error(data?.error?.message || 'API request failed');
       error.status = response.status;
-      error.code = data.error?.code || 'UNKNOWN_ERROR';
-      error.details = data.error?.details || null;
-      error.requestId = data.meta?.requestId || null;
+      error.code = data?.error?.code || 'UNKNOWN_ERROR';
+      error.details = data?.error?.details || null;
+      error.requestId = data?.meta?.requestId || null;
       throw error;
     }
 

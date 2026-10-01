@@ -6,12 +6,18 @@ import { connectDB } from './config/db.js';
 import { initJobSystem, closeJobSystem } from './shared/jobs/jobSystem.js';
 import { initSocketIO, closeSocketIO } from './shared/socket/socketManager.js';
 import { logger } from './shared/utils/logger.js';
+import { autoSeedIfMissing } from './scripts/seedDevelopmentData.js';
 
 let server;
 
 const startServer = async () => {
   // Connect to MongoDB
   await connectDB();
+
+  // Auto-seed demo data if missing (development only)
+  if (!env.isProduction) {
+    await autoSeedIfMissing();
+  }
 
   // Create HTTP server
   server = http.createServer(app);

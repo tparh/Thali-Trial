@@ -231,7 +231,7 @@ export function App() {
               <div className="grid grid-cols-2 gap-4 text-sm bg-gray-800/40 p-4 rounded-lg border border-gray-800">
                 <div>
                   <span className="text-xs text-gray-400 block">Phone Number</span>
-                  <span className="font-medium">{user?.phoneNumber || '+91 98230 12345'}</span>
+                  <span className="font-medium">{user?.phone || '+91 98230 12345'}</span>
                 </div>
                 <div>
                   <span className="text-xs text-gray-400 block">Default Delivery City</span>
