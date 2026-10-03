@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { apiClient } from '../../services/apiClient';
 import { useCart } from '../../context/CartContext';
-import { formatRupees } from '../../utils/money';
+import { formatRupees, formatRating } from '../../utils/money';
 import './CustomerRestaurantSearch.css';
 
 const DELIVERY_LOCALITIES = [
@@ -210,7 +210,7 @@ export const CustomerRestaurantSearch = ({ onCheckout, onRequireAuth, user }) =>
             <div className="w-full max-w-5xl mx-auto space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="bg-amber-500 text-black font-extrabold text-xs px-2.5 py-1 rounded flex items-center gap-1 shadow">
-                  <Star size={13} fill="currentColor" /> {selectedRestaurant.rating || '4.5'}
+                  <Star size={13} fill="currentColor" /> {formatRating(selectedRestaurant.rating)}
                 </span>
                 <span className="bg-gray-900/80 backdrop-blur text-gray-200 text-xs px-2.5 py-1 rounded border border-gray-700 flex items-center gap-1">
                   <Clock size={13} className="text-amber-400" /> 25-30 mins
@@ -485,7 +485,7 @@ export const CustomerRestaurantSearch = ({ onCheckout, onRequireAuth, user }) =>
                     <img src={coverImg} alt={rest.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                     <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-transparent to-black/30" />
                     <span className="absolute top-3 right-3 bg-gray-900/80 backdrop-blur text-amber-400 font-extrabold text-xs px-2.5 py-1 rounded-lg border border-amber-500/30 flex items-center gap-1">
-                      <Star size={12} fill="currentColor" /> {rest.rating || '4.5'}
+                      <Star size={12} fill="currentColor" /> {formatRating(rest.rating)}
                     </span>
                     <span className={`absolute bottom-3 left-3 text-[11px] font-bold px-2.5 py-0.5 rounded-md ${rest.isAcceptingOrders ? 'bg-emerald-500/90 text-white' : 'bg-red-900/90 text-red-200'}`}>
                       {rest.isAcceptingOrders ? 'Accepting Orders' : 'Not Accepting'}

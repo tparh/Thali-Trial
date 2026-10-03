@@ -242,6 +242,15 @@ export const acceptDeliveryOffer = async (userId, deliveryId) => {
     idempotencyKey: `notification:DRIVER_ASSIGNED:driver:${order._id}`
   });
 
+  // Emit real-time order status event (DRIVER_ASSIGNED) over Socket.IO to order room
+  const { emitOrderStatusChanged } = await import('../../shared/socket/socketManager.js');
+  emitOrderStatusChanged(order._id, {
+    status: order.status,
+    deliveryStatus: 'ASSIGNED',
+    driverId: userId,
+    reason: 'Driver assigned to order'
+  });
+
   // Note: Per ADR-0006, Order remains READY_FOR_PICKUP upon assignment until pickup occurs
   return updatedDelivery;
 };
@@ -360,6 +369,8 @@ export const getActiveDriverDelivery = async (userId) => {
   const delivery = await Delivery.findOne({
     assignedDriver: userId,
     status: { $in: ['ASSIGNED', 'PICKED_UP'] }
-  }).populate('order');
+  })
+    .populate('order')
+    .populate('restaurant', 'name location address');
   return delivery;
 };

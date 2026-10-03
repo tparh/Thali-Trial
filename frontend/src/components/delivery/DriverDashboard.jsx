@@ -202,8 +202,12 @@ export function DriverDashboard({ user }) {
             const isPickedUp = activeDelivery.status === 'PICKED_UP';
             const driverLat = profile?.currentLocation?.coordinates?.[1] || 21.1408;
             const driverLng = profile?.currentLocation?.coordinates?.[0] || 79.0669;
-            const restLat = 21.1420;
-            const restLng = 79.0680;
+
+            const restCoords = activeDelivery.restaurant?.location?.coordinates;
+            const restLat = restCoords?.[1] ?? 21.1408;
+            const restLng = restCoords?.[0] ?? 79.0669;
+
+            // Default Nagpur customer destination offset
             const customerLat = 21.1458;
             const customerLng = 79.0882;
 

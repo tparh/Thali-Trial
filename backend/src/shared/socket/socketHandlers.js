@@ -64,11 +64,16 @@ export const authorizeOrderRoomAccess = async (user, orderId) => {
     return { authorized: false, reason: 'Forbidden: You do not own the restaurant for this order' };
   }
 
-  // Delivery Partner access: Must be assigned driver for this order
+  // Delivery Partner access: Must be assigned driver or available driver for offered delivery
   if (user.role === 'DELIVERY_PARTNER') {
     const delivery = await Delivery.findOne({ order: orderId });
-    if (delivery && delivery.assignedDriver && delivery.assignedDriver.toString() === user.id) {
-      return { authorized: true, order, delivery };
+    if (delivery) {
+      if (delivery.status === 'OFFERED') {
+        return { authorized: true, order, delivery };
+      }
+      if (delivery.assignedDriver && delivery.assignedDriver.toString() === user.id) {
+        return { authorized: true, order, delivery };
+      }
     }
     return { authorized: false, reason: 'Forbidden: You are not assigned to this delivery' };
   }

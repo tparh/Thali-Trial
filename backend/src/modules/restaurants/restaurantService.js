@@ -53,7 +53,7 @@ export const updateRestaurant = async (restaurantId, user, data) => {
   }
 
   // Update fields
-  const allowedUpdates = ['name', 'description', 'cuisines', 'address', 'location', 'deliveryRadiusKm', 'isAcceptingOrders'];
+  const allowedUpdates = ['name', 'description', 'cuisines', 'address', 'location', 'deliveryRadiusKm', 'isAcceptingOrders', 'status'];
   allowedUpdates.forEach((field) => {
     if (data[field] !== undefined) {
       restaurant[field] = data[field];

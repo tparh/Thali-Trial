@@ -10,3 +10,8 @@ export const rupeesToPaise = (rupees) => {
   if (Number.isNaN(value) || value < 0) return 0;
   return Math.round(value * 100);
 };
+
+export const formatRating = (rating) => {
+  const value = Number(rating);
+  return Number.isNaN(value) ? '4.5' : value.toFixed(1);
+};

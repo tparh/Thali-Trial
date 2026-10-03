@@ -104,9 +104,12 @@ describe('Feature 6 - Delivery & Driver Assignment Integration Tests', () => {
     const d4 = await User.create({ name: 'Driver Four', email: 'driver4@delivtest.com', password: 'password123', role: 'DELIVERY_PARTNER' });
     driver4Id = d4._id.toString();
     driver4Token = generateToken(d4._id, d4.role);
+    await DeliveryPartner.create({ user: driver4Id, isOnline: true, status: 'IDLE', currentLocation: { type: 'Point', coordinates: [72.8781, 19.0761] } });
+
     const d5 = await User.create({ name: 'Driver Five', email: 'driver5@delivtest.com', password: 'password123', role: 'DELIVERY_PARTNER' });
     driver5Id = d5._id.toString();
     driver5Token = generateToken(d5._id, d5.role);
+    await DeliveryPartner.create({ user: driver5Id, isOnline: true, status: 'IDLE', currentLocation: { type: 'Point', coordinates: [72.8782, 19.0762] } });
 
     // Restaurant at [72.8777, 19.0760] (Mumbai)
     const restaurant = await Restaurant.create({

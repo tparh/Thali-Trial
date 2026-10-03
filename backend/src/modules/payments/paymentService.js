@@ -225,6 +225,17 @@ export const processWebhook = async (rawBody, signature) => {
       });
     }
 
+    // Emit order status changed via Socket.IO so owner dashboard and customer tracker update in realtime
+    const { emitOrderStatusChanged } = await import('../../shared/socket/socketManager.js');
+    const order = await Order.findById(payment.order);
+    if (order) {
+      emitOrderStatusChanged(order._id, {
+        status: order.status,
+        reason: `Payment ${payment.status.toLowerCase()} via webhook`,
+        changedBy: payment.customer.toString()
+      });
+    }
+
     return {
       message: `Webhook processed successfully. Payment status updated to ${payment.status}`,
       payment,
