@@ -139,18 +139,36 @@ export const CustomerRestaurantSearch = ({ onCheckout, onRequireAuth, user }) =>
     try {
       const res = await apiClient(`/api/v1/restaurants/${restaurant._id}/menus`);
       const menus = res.data?.menus || [];
+
       if (menus.length === 0) {
         setMenuItems(getFallbackMenuItemsForRestaurant(restaurant));
         return;
       }
-      // Try to fetch items for active menu
-      const activeMenu = menus.find(m => m.status === 'ACTIVE') || menus[0];
-      const menuRes = await apiClient(`/api/v1/public/menus/${activeMenu._id}/items`);
-      const items = menuRes.data?.items || [];
-      if (items.length === 0) {
-        setMenuItems(getFallbackMenuItemsForRestaurant(restaurant));
+
+      // Try ALL active menus and collect items from every one that has items.
+      // This handles duplicate/empty menus created by the auto-create bug.
+      let allItems = [];
+      // Sort oldest first so original seed menu (with items) is tried first
+      const sorted = [...menus].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+      for (const menu of sorted) {
+        try {
+          const menuRes = await apiClient(`/api/v1/public/menus/${menu._id}/items`);
+          const items = menuRes.data?.items || [];
+          // Deduplicate by item name in case same item appears in multiple menus
+          for (const item of items) {
+            if (!allItems.find(i => i.name === item.name)) {
+              allItems.push(item);
+            }
+          }
+        } catch {
+          // Skip menus that error (e.g. INACTIVE menus return 404 from public route)
+        }
+      }
+
+      if (allItems.length > 0) {
+        setMenuItems(allItems);
       } else {
-        setMenuItems(items);
+        setMenuItems(getFallbackMenuItemsForRestaurant(restaurant));
       }
     } catch (err) {
       console.warn('API menu fetch failed, using curated fallback menu:', err.message);
@@ -159,6 +177,7 @@ export const CustomerRestaurantSearch = ({ onCheckout, onRequireAuth, user }) =>
       setLoadingMenu(false);
     }
   };
+
 
   const categoriesInMenu = useMemo(() => {
     return Array.from(new Set((menuItems || []).map((i) => i.category || 'Main Course')));
@@ -174,8 +193,14 @@ export const CustomerRestaurantSearch = ({ onCheckout, onRequireAuth, user }) =>
       onRequireAuth?.();
       return;
     }
+    // Block fallback/preview items — they have fake IDs and cannot be ordered
+    if (!item._id || String(item._id).startsWith('fb_') || !/^[a-f\d]{24}$/i.test(String(item._id))) {
+      alert('This item is a preview only and cannot be ordered yet. The restaurant owner needs to publish their menu first.');
+      return;
+    }
     addItem(restaurant, item);
   };
+
 
   const getItemCartQuantity = (itemId) => {
     const itemInCart = (cart?.items || []).find((i) => i._id === itemId);

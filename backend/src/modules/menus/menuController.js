@@ -1,5 +1,5 @@
 // backend/src/modules/menus/menuController.js
-import { createMenu, getMenuById, updateMenu, deleteMenu, listMenus, publicListMenus } from './menuService.js';
+import { createMenu, getMenuById, updateMenu, deleteMenu, listMenus, listMenusByRestaurant, publicListMenus } from './menuService.js';
 const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 export const createMenuHandler = asyncHandler(async (req, res, next) => {
@@ -31,6 +31,14 @@ export const listMenusHandler = asyncHandler(async (req, res, next) => {
   const userId = req.user.id;
   const { page, limit } = req.query;
   const result = await listMenus(userId, { page: Number(page), limit: Number(limit) });
+  res.json({ success: true, data: result });
+});
+
+export const listMenusByRestaurantHandler = asyncHandler(async (req, res, next) => {
+  const userId = req.user.id;
+  const { restaurantId } = req.params;
+  const { page, limit } = req.query;
+  const result = await listMenusByRestaurant(userId, restaurantId, { page: Number(page), limit: Number(limit) });
   res.json({ success: true, data: result });
 });
 

@@ -90,16 +90,28 @@ export const listMenus = async (userId, { page = 1, limit = 10 } = {}) => {
   return { menus, total, page, limit };
 };
 
+/** Owner endpoint: list ALL menus (ACTIVE + INACTIVE) for a restaurant the user owns */
+export const listMenusByRestaurant = async (userId, restaurantId, { page = 1, limit = 10 } = {}) => {
+  await verifyOwnership(userId, restaurantId);
+  const skip = (page - 1) * limit;
+  const query = { restaurant: restaurantId }; // no status filter
+  const menus = await Menu.find(query).skip(skip).limit(limit).sort({ createdAt: -1 });
+  const total = await Menu.countDocuments(query);
+  return { menus, total, page, limit };
+};
+
 export const publicListMenus = async (restaurantId, { page = 1, limit = 10 } = {}) => {
   const cacheKey = restaurantMenusCacheKey(restaurantId, page, limit);
   const cachedMenus = await getCache(cacheKey);
-  if (cachedMenus) return cachedMenus;
+  // Only use cached result if it actually contains menus
+  if (cachedMenus && cachedMenus.menus?.length > 0) return cachedMenus;
 
   const skip = (page - 1) * limit;
   const query = { restaurant: restaurantId, status: 'ACTIVE' };
   const menus = await Menu.find(query).skip(skip).limit(limit).sort({ createdAt: -1 });
   const total = await Menu.countDocuments(query);
   const result = { menus, total, page, limit };
-  await setCache(cacheKey, result, CACHE_TTL.MENU_LIST);
+  // Only cache non-empty results
+  if (menus.length > 0) await setCache(cacheKey, result, CACHE_TTL.MENU_LIST);
   return result;
 };

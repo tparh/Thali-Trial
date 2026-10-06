@@ -1,4 +1,4 @@
-// Existing imports
+// backend/src/modules/restaurants/restaurantRoutes.js
 import { Router } from 'express';
 import {
   handleCreateRestaurant,
@@ -13,21 +13,30 @@ import {
   validateUpdateRestaurant,
   validateSearchNearby
 } from './restaurantValidator.js';
-// New import for public menu listing
-import { publicListMenusHandler } from '../menus/menuController.js';
+// Menu controllers
+import { publicListMenusHandler, listMenusByRestaurantHandler } from '../menus/menuController.js';
 
 const router = Router();
 
-// Public Discovery Endpoints
+// ── Static public routes (must come before dynamic :id routes) ───────────────
 router.get('/nearby', validateSearchNearby, handleSearchNearby);
-// New public endpoint to list menus for a restaurant
-router.get('/:restaurantId/menus', publicListMenusHandler);
-// Restaurant detail endpoint
-router.get('/:id', handleGetRestaurantById);
 
-// Protected Owner / Admin Endpoints
+// ── Static owner routes (must come before dynamic :id routes) ────────────────
 router.post('/', protect, restrictTo('RESTAURANT_OWNER', 'ADMIN'), validateCreateRestaurant, handleCreateRestaurant);
 router.get('/owner/my', protect, restrictTo('RESTAURANT_OWNER', 'ADMIN'), handleGetMyRestaurants);
+
+// ── Dynamic :id routes ────────────────────────────────────────────────────────
+
+// PUBLIC: list ACTIVE menus for a restaurant (used by customer to get menuIds → then fetch items)
+router.get('/:restaurantId/menus', publicListMenusHandler);
+
+// OWNER-ONLY: list ALL menus (ACTIVE + INACTIVE) — used by owner dashboard
+router.get('/:restaurantId/menus/all', protect, restrictTo('RESTAURANT_OWNER', 'ADMIN'), listMenusByRestaurantHandler);
+
+// Public restaurant detail
+router.get('/:id', handleGetRestaurantById);
+
+// Owner restaurant update
 router.patch('/:id', protect, restrictTo('RESTAURANT_OWNER', 'ADMIN'), validateUpdateRestaurant, handleUpdateRestaurant);
 
 export default router;

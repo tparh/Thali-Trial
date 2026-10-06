@@ -64,6 +64,18 @@ export function OrdersPage({ user, onRequireAuth }) {
       setError('Your cart is empty');
       return;
     }
+
+    // Guard: ensure all cart item IDs are valid MongoDB ObjectIds (24-char hex)
+    const isValidObjectId = (id) => /^[a-f\d]{24}$/i.test(String(id || ''));
+    const invalidItems = cart.items.filter((i) => !isValidObjectId(i._id));
+    if (invalidItems.length > 0) {
+      clearCart();
+      setError(
+        'Your cart contained outdated preview items that cannot be ordered. Your cart has been cleared — please open the restaurant again and re-add items.'
+      );
+      return;
+    }
+
     setPlacingOrder(true);
     setError(null);
     try {
@@ -102,7 +114,8 @@ export function OrdersPage({ user, onRequireAuth }) {
     } finally {
       setPlacingOrder(false);
     }
-  }, [user, cart, address]);
+  }, [user, cart, address, clearCart]);
+
 
   const handleSimulateMockWebhook = useCallback(async (status) => {
     if (!activePaymentSession) return;

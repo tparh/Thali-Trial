@@ -25,15 +25,17 @@ router.use(protect);
 router.post('/', restrictTo('CUSTOMER'), validateCreateOrder, validateRequest, createOrderHandler);
 router.get('/my-orders', restrictTo('CUSTOMER'), getCustomerOrdersHandler);
 
+// Restaurant Owner / Admin endpoints — MUST come before /:orderId to avoid param collision
+router.get('/restaurant-orders', restrictTo('RESTAURANT_OWNER', 'ADMIN'), getRestaurantOrdersHandler);
+router.get('/restaurant/:restaurantId', restrictTo('RESTAURANT_OWNER', 'ADMIN'), getRestaurantOrdersHandler);
+
 // Single order details endpoint (accessible by Customer, Restaurant Owner, or Admin)
 router.get('/:orderId', getOrderDetailsHandler);
 
 // Cancellation endpoint
 router.post('/:orderId/cancel', validateCancelOrder, validateRequest, cancelOrderHandler);
 
-// Restaurant Owner / Admin endpoints
-router.get('/restaurant-orders', restrictTo('RESTAURANT_OWNER', 'ADMIN'), getRestaurantOrdersHandler);
-router.get('/restaurant/:restaurantId', restrictTo('RESTAURANT_OWNER', 'ADMIN'), getRestaurantOrdersHandler);
+// Status update
 router.patch('/:orderId/status', restrictTo('RESTAURANT_OWNER', 'ADMIN'), validateUpdateOrderStatus, validateRequest, updateOrderStatusHandler);
 
 export default router;

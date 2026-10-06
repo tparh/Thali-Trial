@@ -92,45 +92,50 @@ export const RestaurantOwnerDashboard = ({ user }) => {
     }
   };
 
-  // Fetches menus using the OWNER-authenticated route, then loads items
+  // Fetches menus using the OWNER-authenticated route (all statuses), then loads items
   const fetchRestaurantMenu = async (restaurantId) => {
     if (!restaurantId) return;
     setLoadingMenu(true);
     setMenuItems([]);
     setActiveMenuId(null);
+    setActiveMenu(null);
     try {
-      // Use the public route which correctly lists ACTIVE menus for this restaurant
-      const menuRes = await apiClient(`/api/v1/restaurants/${restaurantId}/menus`);
+      // Owner-protected route: returns ALL menus (ACTIVE + INACTIVE) for this restaurant
+      const menuRes = await apiClient(`/api/v1/restaurants/${restaurantId}/menus/all`);
       const menus = menuRes.data?.menus || [];
 
       if (menus.length > 0) {
-        const firstMenu = menus[0];
-        setActiveMenuId(firstMenu._id);
-        setActiveMenu(firstMenu);
-        // Use the owner-authenticated items route to see ALL items (not just public view)
-        const itemsRes = await apiClient(`/api/v1/menus/${firstMenu._id}/items`);
+        // Prefer first ACTIVE menu, fallback to first menu of any status
+        const preferredMenu = menus.find(m => m.status === 'ACTIVE') || menus[0];
+        setActiveMenuId(preferredMenu._id);
+        setActiveMenu(preferredMenu);
+        // Owner-authenticated items route returns ALL items regardless of availability
+        const itemsRes = await apiClient(`/api/v1/menus/${preferredMenu._id}/items`);
         setMenuItems(itemsRes.data?.items || []);
       } else {
-        // Auto-create a default Active menu for owner if none exists
+        // No menus exist at all — auto-create a default one
         try {
           const newMenuRes = await apiClient('/api/v1/menus', {
             method: 'POST',
             body: { restaurantId, name: 'Main Menu', description: 'Restaurant Specialties', status: 'ACTIVE' }
           });
-          const newMenu = newMenuRes.data;
-          setActiveMenuId(newMenu?._id);
-          setActiveMenu(newMenu);
+          const newMenu = newMenuRes.data?.menu || newMenuRes.data;
+          if (newMenu?._id) {
+            setActiveMenuId(newMenu._id);
+            setActiveMenu(newMenu);
+          }
           setMenuItems([]);
         } catch (createErr) {
           console.error('Failed to auto-create menu:', createErr.message);
         }
       }
     } catch (err) {
-      console.error('Failed to load menu:', err);
+      console.error('Failed to load menu:', err.message);
     } finally {
       setLoadingMenu(false);
     }
   };
+
 
   useEffect(() => {
     fetchMyRestaurants();
@@ -292,17 +297,21 @@ export const RestaurantOwnerDashboard = ({ user }) => {
         method: 'PATCH',
         body: { status: nextStatus }
       });
-      // Refresh menus to get updated status
-      const menuRes = await apiClient(`/api/v1/restaurants/${selectedRestaurantId}/menus`);
+      // Refresh menus via owner route (all statuses)
+      const menuRes = await apiClient(`/api/v1/restaurants/${selectedRestaurantId}/menus/all`);
       const menus = menuRes.data?.menus || [];
       if (menus.length > 0) {
         const updatedMenu = menus.find(m => m._id === menu._id);
-        if (updatedMenu && activeMenuId === menu._id) {
+        if (updatedMenu) {
+          setActiveMenu(updatedMenu);
+        }
+        if (activeMenuId === menu._id) {
           // If the active menu became INACTIVE, switch to first ACTIVE menu
-          const activeMenu = menus.find(m => m.status === 'ACTIVE');
-          if (activeMenu) {
-            setActiveMenuId(activeMenu._id);
-            const itemsRes = await apiClient(`/api/v1/menus/${activeMenu._id}/items`);
+          const firstActiveMenu = menus.find(m => m.status === 'ACTIVE');
+          if (firstActiveMenu) {
+            setActiveMenuId(firstActiveMenu._id);
+            setActiveMenu(firstActiveMenu);
+            const itemsRes = await apiClient(`/api/v1/menus/${firstActiveMenu._id}/items`);
             setMenuItems(itemsRes.data?.items || []);
           } else {
             setMenuItems([]);
