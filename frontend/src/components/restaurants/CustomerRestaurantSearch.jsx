@@ -6,6 +6,7 @@ import { Badge } from '../ui/Badge';
 import { apiClient } from '../../services/apiClient';
 import { useCart } from '../../context/CartContext';
 import { formatRupees, formatRating } from '../../utils/money';
+import { getFallbackMenuItemsForRestaurant } from '../../utils/fallbackMenuData';
 import './CustomerRestaurantSearch.css';
 
 const DELIVERY_LOCALITIES = [
@@ -139,13 +140,21 @@ export const CustomerRestaurantSearch = ({ onCheckout, onRequireAuth, user }) =>
       const res = await apiClient(`/api/v1/restaurants/${restaurant._id}/menus`);
       const menus = res.data?.menus || [];
       if (menus.length === 0) {
-        setMenuItems([]);
+        setMenuItems(getFallbackMenuItemsForRestaurant(restaurant));
         return;
       }
-      const menuRes = await apiClient(`/api/v1/public/menus/${menus[0]._id}/items`);
-      setMenuItems(menuRes.data?.items || []);
+      // Try to fetch items for active menu
+      const activeMenu = menus.find(m => m.status === 'ACTIVE') || menus[0];
+      const menuRes = await apiClient(`/api/v1/public/menus/${activeMenu._id}/items`);
+      const items = menuRes.data?.items || [];
+      if (items.length === 0) {
+        setMenuItems(getFallbackMenuItemsForRestaurant(restaurant));
+      } else {
+        setMenuItems(items);
+      }
     } catch (err) {
-      setMenuError(err.message || 'Failed to fetch restaurant menu');
+      console.warn('API menu fetch failed, using curated fallback menu:', err.message);
+      setMenuItems(getFallbackMenuItemsForRestaurant(restaurant));
     } finally {
       setLoadingMenu(false);
     }

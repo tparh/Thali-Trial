@@ -1,3 +1,4 @@
+// Existing imports
 import { Router } from 'express';
 import {
   handleCreateRestaurant,
@@ -12,11 +13,16 @@ import {
   validateUpdateRestaurant,
   validateSearchNearby
 } from './restaurantValidator.js';
+// New import for public menu listing
+import { publicListMenusHandler } from '../menus/menuController.js';
 
 const router = Router();
 
 // Public Discovery Endpoints
 router.get('/nearby', validateSearchNearby, handleSearchNearby);
+// New public endpoint to list menus for a restaurant
+router.get('/:restaurantId/menus', publicListMenusHandler);
+// Restaurant detail endpoint
 router.get('/:id', handleGetRestaurantById);
 
 // Protected Owner / Admin Endpoints

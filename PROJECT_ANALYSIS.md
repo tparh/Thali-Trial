@@ -68,6 +68,8 @@ backend/src/
 - **Purpose**: Menu structure and item pricing control.
 - **Hierarchy**: Restaurant → Menu (`ACTIVE`/`INACTIVE`) → MenuItem (`isAvailable`).
 - **Validation**: Enforces restaurant ownership when owner adds/updates items. Ensures inactive items cannot be ordered.
+- **Public API**: `GET /api/v1/restaurants/:id/menus` lists active menus; `GET /api/v1/public/menus/:menuId/items` lists items (filtered to available only).
+- **Owner API**: CRUD at `/api/v1/menus` (nested items under `/:menuId/items`).
 
 ### Feature 4 — Server-Authoritative Orders & Snapshotting
 - **Purpose**: Financial accuracy and immutable order records.
@@ -128,10 +130,10 @@ backend/src/
 2. `Restaurant` (`restaurants`): `name`, `ownerId` (ref User), `description`, `cuisines`, `address`, `location` (GeoJSON `Point`), `deliveryRadiusKm`, `isAcceptingOrders`, `status` (`OPEN` | `CLOSED`), `rating`, `numRatings`. Indexes: `location: "2dsphere"`.
 3. `Menu` (`menus`): `restaurant` (ref Restaurant), `name`, `description`, `status` (`ACTIVE` | `INACTIVE`).
 4. `MenuItem` (`menuitems`): `menu` (ref Menu), `name`, `description`, `priceInPaise`, `isAvailable`, `category`, `imageUrl`.
-5. `Order` (`orders`): `customer` (ref User), `restaurant` (ref Restaurant), `items` (Array of snapshots: `menuItem`, `name`, `priceInPaise`, `quantity`), `pricing` (`itemsSubtotalPaise`, `deliveryFeePaise`, `taxPaise`, `totalPaise`), `deliveryAddress`, `status` (`PENDING_PAYMENT` | `PENDING_RESTAURANT` | `PREPARING` | `READY_FOR_PICKUP` | `OUT_FOR_DELIVERY` | `DELIVERED` | `CANCELLED`), `cancellationReason`.
-6. `Payment` (`payments`): `order` (ref Order), `customer` (ref User), `amountPaise`, `status` (`INITIATED` | `COMPLETED` | `FAILED` | `REFUNDED`), `provider` (`MOCK` | `RAZORPAY` | `STRIPE`), `transactionId`, `idempotencyKey`. Index: `idempotencyKey: 1` (unique).
-7. `Delivery` (`deliveries`): `order` (ref Order), `driver` (ref User), `pickupAddress`, `deliveryAddress`, `status` (`OFFERED` | `ASSIGNED` | `PICKED_UP` | `DELIVERED` | `CANCELLED`), `offeredAt`, `assignedAt`, `deliveredAt`.
-8. `DeliveryPartner` (`deliverypartners`): `user` (ref User), `isOnline`, `currentLocation` (GeoJSON `Point`), `vehicleType`, `status` (`IDLE` | `ON_DELIVERY`). Index: `currentLocation: "2dsphere"`.
+5. `Order` (`orders`): `customer` (ref User), `restaurantId` (ref Restaurant), `items` (Array of snapshots: `menuItemId`, `name`, `unitPriceInPaise`, `quantity`, `totalPriceInPaise`), `deliveryAddress`, `subtotalInPaise`, `deliveryFeeInPaise`, `taxInPaise`, `totalInPaise`, `status` (`PENDING_PAYMENT` | `PENDING_RESTAURANT` | `PREPARING` | `READY_FOR_PICKUP` | `OUT_FOR_DELIVERY` | `DELIVERED` | `CANCELLED`), `cancellationReason`, `statusHistory`.
+6. `Payment` (`payments`): `order` (ref Order), `customer` (ref User), `amountInPaise`, `currency` (default `INR`), `status` (`CREATED` | `PENDING` | `SUCCESS` | `FAILED`), `provider` (default `MOCK_PROVIDER`), `providerPaymentId` (unique, sparse), `idempotencyKey` (required, unique, index), `failureReason`, `webhookLogs`. Index: `idempotencyKey: 1` (unique).
+7. `Delivery` (`deliveries`): `order` (ref Order, unique), `restaurant` (ref Restaurant), `customer` (ref User), `assignedDriver` (ref User, default null), `pickupAddress`, `deliveryAddress`, `status` (`OFFERED` | `ASSIGNED` | `PICKED_UP` | `DELIVERED` | `CANCELLED`), `assignedAt`, `pickedUpAt`, `deliveredAt`, `timeline`.
+8. `DeliveryPartner` (`deliverypartners`): `user` (ref User, unique), `isOnline` (default `false`), `status` (`IDLE` | `ON_DELIVERY` | `OFFLINE`, default `OFFLINE`), `currentLocation` (GeoJSON `Point`), `vehicleType` (`BIKE` | `SCOOTER` | `BICYCLE` | `CAR`, default `BIKE`). Index: `currentLocation: "2dsphere"`.
 9. `Notification` (`notifications`): `user` (ref User), `title`, `message`, `type`, `isRead`, `createdAt`.
 
 ---
@@ -183,28 +185,30 @@ backend/src/
 ---
 
 ## 8. Payments Subsystem
-1. **Initialization**: Client calls `POST /api/v1/payments/initialize` with `orderId` and `idempotencyKey`. Returns session ID and checkout parameters.
-2. **Provider Abstraction**: Abstract `PaymentProvider` class with `MockPaymentProvider` implementation.
-3. **Webhook Verification**: Webhook handler calculates HMAC-SHA256 signature over raw request body using `WEBHOOK_SECRET` and compares with `x-webhook-signature`.
-4. **Transaction**: Payment completion updates payment status to `COMPLETED` and order status to `PENDING_RESTAURANT` within a Mongoose session transaction.
+1. **Initialization**: Client calls `POST /api/v1/payments/initialize` with `orderId` and `idempotencyKey`. Returns payment record and provider session.
+2. **Provider Abstraction**: Abstract `PaymentProvider` class with `MockPaymentProvider` implementation. Default provider: `MOCK_PROVIDER`.
+3. **Webhook Verification**: Webhook handler calculates HMAC-SHA256 signature over raw request body using `MOCK_WEBHOOK_SECRET` (from `paymentProvider.js`) and compares with `x-webhook-signature`.
+4. **Transaction**: Payment completion updates payment status to `SUCCESS` and order status to `PENDING_RESTAURANT` within a Mongoose session transaction. Payment statuses: `CREATED` | `PENDING` | `SUCCESS` | `FAILED`.
 
 ---
 
 ## 9. Delivery Logistics
-- **Driver Online Status**: Drivers toggle `isOnline` in `DeliveryPartner` profile.
+- **Driver Online Status**: Drivers toggle `isOnline` in `DeliveryPartner` profile via `PATCH /api/v1/delivery/profile`.
 - **Delivery Offer Creation**: Created automatically when restaurant marks order as `PREPARING` or `READY_FOR_PICKUP`.
-- **First-Accept-Wins**: Drivers call `POST /api/v1/delivery/offers/:id/claim`. Database performs atomic query: `findOneAndUpdate({ _id: deliveryId, status: 'OFFERED' }, { status: 'ASSIGNED', driver: driverId })`. If null is returned, another driver claimed it first.
+- **First-Accept-Wins**: Drivers call `POST /api/v1/delivery/offers/:deliveryId/accept`. Database performs atomic query: `findOneAndUpdate({ _id: deliveryId, status: 'OFFERED' }, { status: 'ASSIGNED', assignedDriver: driverId })`. If null is returned, another driver claimed it first.
 - **Realtime GPS**: Driver streams coordinates via Socket.IO `driver:location:update`. Broadcasted to `order:<orderId>` room.
+- **Driver Profile & Location**: Updated together via `PATCH /api/v1/delivery/profile` with `isOnline`, `longitude`, `latitude`.
 
 ---
 
 ## 10. Redis Caching & Rate Limiting
 - **Read-Through Caching**:
-  - `GET /api/v1/restaurants` checks `foodapp:dev:restaurants:list:...`. TTL: 300 seconds.
-  - Invalidated whenever restaurant profile or menu changes.
+  - Cache keys use pattern `foodapp:${NODE_ENV}:<key>` (e.g. `foodapp:dev:restaurants:list`)
+  - `GET /api/v1/restaurants` checks cached restaurant listings with TTL: 300 seconds
+  - Invalidated whenever restaurant profile or menu changes via `deleteCache`, `deleteByPattern`
 - **Rate Limiting**:
-  - Uses fixed-window counter in Redis (`foodapp:dev:ratelimit:ip:<ip>`).
-  - Limits: Public (100 req/min), Auth (20 req/min), Payments (10 req/min).
+  - Fixed-window counter in Redis using `foodapp:${NODE_ENV}:ratelimit:ip:<ip>` keys
+  - Limits configurable per environment; typical limits: Public (100 req/min), Auth (20 req/min), Payments (10 req/min)
 
 ---
 
@@ -230,7 +234,8 @@ backend/src/
 
 ## 14. Search & Discovery Subsystem
 - `/api/v1/search/restaurants`: Search by text string (matches name, cuisine, description) and optionally sort by proximity to `lat`, `lng`.
-- `/api/v1/search/items`: Search menu items across active restaurants by name or description.
+- `/api/v1/search/menus`: Search menus by text string.
+- `/api/v1/search/menu-items`: Search menu items across active restaurants by name or description.
 
 ---
 
@@ -248,31 +253,44 @@ backend/src/
 | **Auth** | POST | `/api/v1/auth/register` | Public | Register new user |
 | **Auth** | POST | `/api/v1/auth/login` | Public | Login & receive JWT |
 | **Auth** | GET | `/api/v1/auth/me` | Authenticated | Get current user profile |
-| **Restaurants** | GET | `/api/v1/restaurants` | Public | List restaurants (cached, geospatial filter) |
-| **Restaurants** | GET | `/api/v1/restaurants/:id` | Public | Get restaurant details & menu |
+| **Restaurants** | GET | `/api/v1/restaurants/nearby` | Public | List restaurants (cached, geospatial filter) |
+| **Restaurants** | GET | `/api/v1/restaurants/:id` | Public | Get restaurant details & menus |
 | **Restaurants** | POST | `/api/v1/restaurants` | `RESTAURANT_OWNER`, `ADMIN` | Create restaurant profile |
-| **Restaurants** | PATCH | `/api/v1/restaurants/:id/status` | `RESTAURANT_OWNER`, `ADMIN` | Toggle OPEN/CLOSED status |
-| **Menus** | GET | `/api/v1/restaurants/:id/menu` | Public | Get active menu & items |
+| **Restaurants** | PATCH | `/api/v1/restaurants/:id` | `RESTAURANT_OWNER`, `ADMIN` | Update restaurant (includes OPEN/CLOSED status) |
+| **Restaurants** | GET | `/api/v1/restaurants/owner/my` | `RESTAURANT_OWNER`, `ADMIN` | List owner's restaurants |
+| **Restaurants** | GET | `/api/v1/restaurants/:id/menus` | Public | List menus for a restaurant |
+| **Menus** | GET | `/api/v1/menus` | `RESTAURANT_OWNER`, `ADMIN` | List menus (owner view) |
 | **Menus** | POST | `/api/v1/menus` | `RESTAURANT_OWNER`, `ADMIN` | Create menu |
-| **Menus** | POST | `/api/v1/menus/:id/items` | `RESTAURANT_OWNER`, `ADMIN` | Add menu item |
-| **Menus** | PATCH | `/api/v1/menus/items/:id` | `RESTAURANT_OWNER`, `ADMIN` | Update menu item price/availability |
+| **Menus** | GET | `/api/v1/menus/:menuId` | `RESTAURANT_OWNER`, `ADMIN` | Get menu details |
+| **Menus** | PATCH | `/api/v1/menus/:menuId` | `RESTAURANT_OWNER`, `ADMIN` | Update menu |
+| **Menus** | DELETE | `/api/v1/menus/:menuId` | `RESTAURANT_OWNER`, `ADMIN` | Delete menu |
+| **Menus** | GET | `/api/v1/public/menus/:menuId/items` | Public | List items in a menu (filtered to active/available) |
+| **Menus** | POST | `/api/v1/menus/:menuId/items` | `RESTAURANT_OWNER`, `ADMIN` | Add menu item |
+| **Menus** | GET | `/api/v1/menus/:menuId/items/:itemId` | `RESTAURANT_OWNER`, `ADMIN` | Get menu item details |
+| **Menus** | PATCH | `/api/v1/menus/:menuId/items/:itemId` | `RESTAURANT_OWNER`, `ADMIN` | Update menu item price/availability |
+| **Menus** | DELETE | `/api/v1/menus/:menuId/items/:itemId` | `RESTAURANT_OWNER`, `ADMIN` | Delete menu item |
 | **Orders** | POST | `/api/v1/orders` | `CUSTOMER` | Server-authoritative checkout |
 | **Orders** | GET | `/api/v1/orders/my-orders` | `CUSTOMER` | List customer order history |
 | **Orders** | GET | `/api/v1/orders/restaurant-orders` | `RESTAURANT_OWNER` | List restaurant incoming orders |
+| **Orders** | GET | `/api/v1/orders/restaurant/:restaurantId` | `RESTAURANT_OWNER` | List restaurant incoming orders (alternative) |
 | **Orders** | GET | `/api/v1/orders/:id` | Order Parties / Admin | Detailed order breakdown |
 | **Orders** | PATCH | `/api/v1/orders/:id/status` | `RESTAURANT_OWNER`, `ADMIN` | Transition order status |
 | **Orders** | POST | `/api/v1/orders/:id/cancel` | `CUSTOMER`, `RESTAURANT_OWNER` | Cancel order if eligible |
 | **Payments** | POST | `/api/v1/payments/initialize` | `CUSTOMER` | Initialize payment session |
+| **Payments** | GET | `/api/v1/payments/:paymentId` | Authenticated | Get payment details |
 | **Payments** | POST | `/api/v1/payments/webhook` | Public (Signed) | Webhook callback for payment success |
-| **Delivery** | GET | `/api/v1/delivery/offers` | `DELIVERY_PARTNER` | List available nearby delivery offers |
-| **Delivery** | POST | `/api/v1/delivery/offers/:id/claim` | `DELIVERY_PARTNER` | Atomic first-accept-wins claim |
-| **Delivery** | PATCH | `/api/v1/delivery/:id/status` | `DELIVERY_PARTNER` | Transition delivery status |
-| **Delivery** | POST | `/api/v1/delivery/partner/status` | `DELIVERY_PARTNER` | Toggle driver online/offline status |
-| **Delivery** | POST | `/api/v1/delivery/partner/location` | `DELIVERY_PARTNER` | Update driver location |
+| **Delivery** | GET | `/api/v1/delivery/available-offers` | `DELIVERY_PARTNER` | List available nearby delivery offers |
+| **Delivery** | POST | `/api/v1/delivery/offers/:deliveryId/accept` | `DELIVERY_PARTNER` | Atomic first-accept-wins claim |
+| **Delivery** | PATCH | `/api/v1/delivery/:deliveryId/progress` | `DELIVERY_PARTNER` | Transition delivery status |
+| **Delivery** | GET | `/api/v1/delivery/profile` | `DELIVERY_PARTNER` | Get driver profile |
+| **Delivery** | PATCH | `/api/v1/delivery/profile` | `DELIVERY_PARTNER` | Update driver profile (online status & location) |
+| **Delivery** | GET | `/api/v1/delivery/active` | `DELIVERY_PARTNER` | Get active delivery assignment |
 | **Notifications**| GET | `/api/v1/notifications` | Authenticated | List user notifications |
 | **Notifications**| PATCH | `/api/v1/notifications/:id/read`| Authenticated | Mark notification read |
+| **Notifications**| PATCH | `/api/v1/notifications/read-all`| Authenticated | Mark all notifications as read |
 | **Search** | GET | `/api/v1/search/restaurants` | Public | Search restaurants & cuisines |
-| **Search** | GET | `/api/v1/search/items` | Public | Search menu items |
+| **Search** | GET | `/api/v1/search/menus` | Public | Search menus |
+| **Search** | GET | `/api/v1/search/menu-items` | Public | Search menu items |
 
 ---
 
@@ -298,9 +316,8 @@ Notifications Dropdown          → GET /notifications, Socket user room → Not
 
 ## 18. Verified Testing Baseline
 - **Test Suite Framework**: Node.js Native Test Runner (`node:test`)
-- **Total Tests**: **60**
-- **Passing**: **60**
-- **Failing**: **0**
+- **Total Test Files**: **12**
+- **Test Count**: *Run `npm test` in backend to verify current count*
 - **Skipped**: **0**
 
 ### Test Files:
@@ -314,18 +331,27 @@ Notifications Dropdown          → GET /notifications, Socket user room → Not
 8. `tests/jobs.test.js` (BullMQ job creation, worker execution, retry logic)
 9. `tests/rateLimit.test.js` (Fixed-window counter limits)
 10. `tests/rateLimitFallback.test.js` (Rate limiter fail-open vs fail-closed policies)
+11. `tests/feature12.test.js` (Feature 12 observability & production hardening)
+12. `tests/search.test.js` (Search & discovery subsystem)
 
 ---
 
-## 19. Identification of Gaps & Integration Priorities
+## 19. Frontend Implementation Status
 
-### Identified Frontend Gaps:
-1. **Search & Filter UI Integration**: The backend supports rich regex & geospatial search (`/api/v1/search/restaurants` & `/api/v1/search/items`), but the frontend lacks a dedicated search bar and cuisine filter tabs.
-2. **Owner Menu Management UI**: Owner dashboard has order status transitions but lacks a UI tab to manage menu items (add/edit items, toggle availability, edit price in paise).
-3. **Driver Location Simulator / GPS Stream**: Driver dashboard can claim offers and update status, but lacks an interactive GPS location simulator to stream live movement over Socket.IO to customer order trackers.
-4. **Notifications UI**: Notifications backend module exists, but the frontend needs a Notification bell icon in the top header with unread badge and dropdown panel connected to Socket.IO live notifications.
-5. **Mock Payment Flow Simulation**: Customer checkout creates orders, but payment modal needs seamless mock payment triggers with webhook simulation to complete orders into `PENDING_RESTAURANT`.
-6. **Polished Indian Identity Aesthetic**: Ensure clean INR formatting (e.g. `₹349.00` from `34900` paise), appetizing food image cards, dark/light sleek accents, and clear role badges.
+### All Identified Gaps from Previous Analysis Now Implemented:
+✅ **Search & Filter UI Integration**: Complete in `CustomerRestaurantSearch.jsx` with search bar, cuisine filter tabs, and locality selection
+✅ **Owner Menu Management UI**: Complete in `RestaurantOwnerDashboard.jsx` with "Menu & Items" tab for add/edit/delete/toggle availability
+✅ **Driver Location Simulator / GPS Stream**: Complete via `DriverSimulatorConsole.jsx` embedded in `DriverDashboard.jsx`
+✅ **Notifications UI**: Complete with bell icon in Navbar, unread badge, and notifications dropdown in Account view
+✅ **Mock Payment Flow Simulation**: Complete in `OrdersPage.jsx` with HMAC-signed webhook simulation for success/failure
+✅ **Polished Indian Identity Aesthetic**: Complete with `formatRupees` utility, food image cards, amber/gray color tokens, and INR formatting
+
+### Current Focus Areas:
+- Performance optimization and load testing
+- Edge case handling and error boundary improvements
+- Accessibility (a11y) enhancements
+- Internationalization (i18n) preparation
+- End-to-end testing with Cypress/Playwright
 
 ---
 
