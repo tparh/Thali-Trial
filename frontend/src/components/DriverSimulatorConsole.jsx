@@ -37,7 +37,7 @@ export const DriverSimulatorConsole = ({ orderId, driverToken, startLat = 12.971
     setIsSimulating(true);
     stepRef.current = 0;
 
-    // Emit 1 update every 2000ms (matching backend rate limit)
+    // Emit 1 update every 4000ms to avoid throttling/rate limiting
     intervalRef.current = setInterval(() => {
       stepRef.current += 1;
       const progress = (stepRef.current % 10) / 10;
@@ -47,7 +47,7 @@ export const DriverSimulatorConsole = ({ orderId, driverToken, startLat = 12.971
 
       setCurrentCoords({ lat: newLat, lng: newLng });
       emitLocation(newLat, newLng, 45);
-    }, 2000);
+    }, 4000);
   };
 
   const stopSimulation = () => {
@@ -65,15 +65,6 @@ export const DriverSimulatorConsole = ({ orderId, driverToken, startLat = 12.971
   return (
     <div style={{ padding: '16px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', fontFamily: 'sans-serif' }}>
       <h3 style={{ margin: '0 0 12px 0', fontSize: '18px', color: '#0f172a' }}>Driver Telemetry Simulator Console</h3>
-
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-        <button
-          onClick={() => setMode('SIMULATION')}
-          style={{ padding: '6px 12px', borderRadius: '4px', border: 'none', background: mode === 'SIMULATION' ? '#2563eb' : '#e2e8f0', color: mode === 'SIMULATION' ? '#fff' : '#334155', fontWeight: 'bold', cursor: 'pointer' }}
-        >
-          Deterministic Path Mode
-        </button>
-      </div>
 
       <div style={{ background: '#ffffff', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px', marginBottom: '8px' }}>
@@ -112,7 +103,7 @@ export const DriverSimulatorConsole = ({ orderId, driverToken, startLat = 12.971
             onClick={startSimulation}
             style={{ padding: '8px 16px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
           >
-            ▶ Start Auto Stream (2s)
+            ▶ Start Auto Stream (4s)
           </button>
         ) : (
           <button

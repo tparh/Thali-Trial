@@ -198,9 +198,9 @@ export function DriverDashboard({ user }) {
             )}
           </div>
 
-          {/* Embedded Driver Telemetry GPS Simulator with visual journey route */}
-          {activeOrderId && (() => {
-            const isPickedUp = activeDelivery.status === 'PICKED_UP';
+          {/* Embedded Driver Telemetry GPS Simulator with visual journey route - only after picked up */}
+          {activeOrderId && activeDelivery.status === 'PICKED_UP' && (() => {
+            const isPickedUp = true;
             const driverLat = profile?.currentLocation?.coordinates?.[1] || 21.1408;
             const driverLng = profile?.currentLocation?.coordinates?.[0] || 79.0669;
 
