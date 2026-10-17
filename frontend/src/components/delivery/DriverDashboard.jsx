@@ -3,6 +3,7 @@ import { apiClient, getAuthToken } from '../../services/apiClient';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
+import { toast } from '../ui/Toast';
 import { Navigation, MapPin, Truck, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { DriverSimulatorConsole } from '../DriverSimulatorConsole';
 
@@ -75,7 +76,7 @@ export function DriverDashboard({ user }) {
       setProfile(res.data);
       await fetchDriverState();
     } catch (err) {
-      alert(`Failed to update status: ${err.message}`);
+      toast.error(`Failed to update status: ${err.message}`);
     } finally {
       setUpdating(false);
     }
@@ -90,9 +91,9 @@ export function DriverDashboard({ user }) {
       await fetchDriverState();
     } catch (err) {
       if (err.status === 409) {
-        alert('Race Condition Conflict: Another driver accepted this delivery first!');
+        toast.warning('Race Condition Conflict: Another driver accepted this delivery first!');
       } else {
-        alert(err.message || 'Failed to accept offer');
+        toast.error(err.message || 'Failed to accept offer');
       }
       await fetchDriverState();
     } finally {
@@ -109,7 +110,7 @@ export function DriverDashboard({ user }) {
       });
       await fetchDriverState();
     } catch (err) {
-      alert(`Update failed: ${err.message}`);
+      toast.error(`Update failed: ${err.message}`);
     } finally {
       setUpdating(false);
     }

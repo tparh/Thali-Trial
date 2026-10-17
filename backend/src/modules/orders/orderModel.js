@@ -73,9 +73,15 @@ const orderSchema = new Schema(
       index: true
     },
     statusHistory: [statusHistorySchema],
-    cancellationReason: { type: String, trim: true }
+    cancellationReason: { type: String, trim: true },
+    idempotencyKey: { type: String, unique: true, sparse: true, index: true } // Server-side idempotency
   },
   { timestamps: true }
 );
+
+// Compound indexes for optimized query patterns
+orderSchema.index({ customer: 1, createdAt: -1 }); // Customer order history (newest first)
+orderSchema.index({ restaurantId: 1, status: 1, createdAt: -1 }); // Restaurant order dashboard
+orderSchema.index({ status: 1, createdAt: -1 }); // Admin order listing
 
 export const Order = model('Order', orderSchema);

@@ -1,5 +1,6 @@
 {
   "dependencies": {
-    "mongodb": "^7.6.0"
+    "mongodb": "^7.6.0",
+    "prom-client": "^15.1.3"
   }
 }

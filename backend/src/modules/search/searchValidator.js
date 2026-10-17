@@ -2,6 +2,29 @@
 import { query, validationResult } from 'express-validator';
 import { AppError } from '../../shared/errors/AppError.js';
 
+/**
+ * Escapes special regex characters in a string so user input is safe to use
+ * inside a $regex query without causing regex syntax errors or unintended matches.
+ * @param {string} str
+ * @returns {string}
+ */
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Validates that a search query is a well-formed string and escapes it for
+ * safe use inside $regex queries. Stores the sanitized value on req.sanitizedQuery.
+ */
+const sanitizeQuery = query('q')
+  .optional()
+  .isString()
+  .withMessage('Query parameter "q" must be a string')
+  .trim()
+  .customSanitizer((value, { req }) => {
+    req.sanitizedQuery = escapeRegex(value);
+    return req.sanitizedQuery;
+  })
+  .isLength({ min: 1, max: 100 }).withMessage('Query length must be between 1 and 100 characters');
+
 const handleValidation = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -11,7 +34,7 @@ const handleValidation = (req, res, next) => {
 };
 
 export const validateSearchRestaurants = [
-  query('q').optional().isString().trim(),
+  sanitizeQuery,
   query('name').optional().isString().trim(),
   query('cuisine').optional().isString().trim(),
   query('status').optional().isIn(['OPEN', 'CLOSED', 'PAUSED']),
@@ -25,7 +48,7 @@ export const validateSearchRestaurants = [
 ];
 
 export const validateSearchMenus = [
-  query('q').optional().isString().trim(),
+  sanitizeQuery,
   query('name').optional().isString().trim(),
   query('restaurantId').optional().isMongoId(),
   query('status').optional().isIn(['ACTIVE', 'INACTIVE']),
@@ -35,7 +58,7 @@ export const validateSearchMenus = [
 ];
 
 export const validateSearchMenuItems = [
-  query('q').optional().isString().trim(),
+  sanitizeQuery,
   query('name').optional().isString().trim(),
   query('menuId').optional().isMongoId(),
   query('restaurantId').optional().isMongoId(),
@@ -43,3 +66,5 @@ export const validateSearchMenuItems = [
   query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
   handleValidation
 ];
+
+export { escapeRegex };

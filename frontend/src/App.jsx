@@ -12,6 +12,7 @@ import { AdminDashboard } from './components/admin/AdminDashboard';
 import { apiClient, getAuthToken, setAuthToken, removeAuthToken } from './services/apiClient';
 import { socketService } from './services/socketService';
 import { allowedViewsFor, homeViewFor, isOpsRole, ROLE } from './utils/roles';
+import { useToast } from './components/ui/Toast';
 import './App.css';
 
 const VIEW_STORAGE_KEY = 'thalitrail_view';
@@ -51,7 +52,7 @@ export function App() {
         sessionStorage.setItem(VIEW_STORAGE_KEY, nextView);
       }
     } catch (err) {
-      alert(`Demo login error: ${err.message}`);
+      toast.error(`Demo login error: ${err.message}`);
     }
   };
 
@@ -293,10 +294,10 @@ export function App() {
                         method: 'DELETE',
                         body: { password: pass }
                       });
-                      alert('Account successfully deleted.');
+                      toast.success('Account successfully deleted.');
                       logout();
                     } catch (err) {
-                      alert(`Account deletion failed: ${err.message}`);
+                      toast.error(`Account deletion failed: ${err.message}`);
                     }
                   }}
                 >

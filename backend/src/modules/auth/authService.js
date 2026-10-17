@@ -2,9 +2,12 @@ import jwt from 'jsonwebtoken';
 import { User } from '../users/userModel.js';
 import { env } from '../../config/env.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import crypto from 'crypto';
+import { blacklistToken, isTokenBlacklisted } from '../../shared/services/cacheService.js';
 
 const generateToken = (userId, role) => {
-  return jwt.sign({ id: userId, role }, env.jwtSecret, {
+  const jti = crypto.randomUUID();
+  return jwt.sign({ id: userId, role, jti }, env.jwtSecret, {
     expiresIn: env.jwtExpiresIn
   });
 };
@@ -102,3 +105,17 @@ export const deleteUserAccount = async (userId, password) => {
   await User.findByIdAndDelete(userId);
   return true;
 };
+
+/**
+ * Blacklist a token JTI with TTL based on token's remaining lifetime.
+ * Called on logout, password change, or account deletion.
+ * @param {string} jti - JWT ID claim
+ * @param {number} ttlSeconds - Time-to-live in seconds (token expiry - now)
+ */
+export const blacklistTokenByJTI = async (jti, ttlSeconds) => {
+  if (ttlSeconds > 0) {
+    await blacklistToken(jti, ttlSeconds);
+  }
+};
+
+export { isTokenBlacklisted };

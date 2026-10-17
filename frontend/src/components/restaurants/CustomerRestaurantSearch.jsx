@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { apiClient } from '../../services/apiClient';
 import { useCart } from '../../context/CartContext';
+import { toast } from '../ui/Toast';
 import { formatRupees, formatRating } from '../../utils/money';
 import { getFallbackMenuItemsForRestaurant } from '../../utils/fallbackMenuData';
 import './CustomerRestaurantSearch.css';
@@ -188,17 +189,17 @@ export const CustomerRestaurantSearch = ({ onCheckout, onRequireAuth, user }) =>
     return (menuItems || []).filter((i) => (i.category || 'Main Course') === activeCategory);
   }, [menuItems, activeCategory]);
 
-  const handleAddToCart = (restaurant, item) => {
+  const handleAddToCart = async (restaurant, item) => {
     if (!user) {
       onRequireAuth?.();
       return;
     }
     // Block fallback/preview items — they have fake IDs and cannot be ordered
     if (!item._id || String(item._id).startsWith('fb_') || !/^[a-f\d]{24}$/i.test(String(item._id))) {
-      alert('This item is a preview only and cannot be ordered yet. The restaurant owner needs to publish their menu first.');
+      toast.warning('This item is a preview only and cannot be ordered yet. The restaurant owner needs to publish their menu first.');
       return;
     }
-    addItem(restaurant, item);
+    await addItem(restaurant, item);
   };
 
 

@@ -21,6 +21,36 @@ import metricsRoutes from './modules/metrics/metricsRoutes.js';
 
 const app = express();
 
+// API version negotiation (P3-3): parse Accept header like
+// `application/vnd.thalitrail.v2+json; q=0.9` to infer the requested API version.
+// Supports the current v1 API and prepares the header for future major versions.
+const parseApiVersion = (acceptHeader) => {
+  if (!acceptHeader) return null;
+  // Prefer the most specific versioned media type in the Accept header
+  const match = acceptHeader.match(/application\/vnd\.thalitrail\.(v\d+)/i);
+  return match ? match[1].toLowerCase() : null;
+};
+
+app.use((req, res, next) => {
+  const requestedVersion = parseApiVersion(req.get('Accept'));
+  if (requestedVersion) {
+    res.set('X-API-Version', requestedVersion);
+    if (requestedVersion === 'v1') {
+      // v1 is fully supported — allow it through
+      return next();
+    }
+    // Any other requested version is not yet supported
+    return res.status(400).json({
+      success: false,
+      data: null,
+      message: `API version '${requestedVersion}' is not supported. This server only supports v1 (available under /api/v1).`,
+      details: { requestedVersion, supportedVersion: 'v1' },
+      requestId: req.id
+    });
+  }
+  next();
+});
+
 // 1. Core Security & Request Parsing Middlewares
 
 // Security headers – placed early before other middleware
@@ -34,9 +64,23 @@ app.use(cors({
   credentials: true
 }));
 
-// Request payload limits – 1 MB for JSON and URL‑encoded bodies
-app.use(express.json({ limit: '1mb' }));
+// Request payload limits – 1 MB for JSON, URL‑encoded, raw, and text bodies.
+// For multipart/form-data (file uploads), individual route handlers MUST use
+// multer (or similar) with explicit `limits: { fileSize: ..., files: ... }`
+// to prevent DoS via large payloads. No global multipart parser is registered.
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, res, buf) => {
+    // Store the raw JSON body buffer for HMAC webhook signature verification.
+    // This guarantees that the signature computed by the payment provider
+    // matches exactly what the provider originally signed (raw bytes), rather
+    // than a possibly different re-serialization of the parsed object.
+    req.rawBody = buf;
+  }
+}));
 app.use(express.urlencoded({ limit: '1mb', extended: true }));
+app.use(express.raw({ limit: '1mb' }));
+app.use(express.text({ limit: '1mb' }));
 
 
 

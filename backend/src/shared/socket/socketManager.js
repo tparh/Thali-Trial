@@ -19,7 +19,7 @@ let adapterPromise = null;
 export const initSocketIO = (httpServer) => {
   io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: env.corsOrigin,
       methods: ['GET', 'POST']
     }
   });

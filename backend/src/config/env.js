@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -45,16 +46,51 @@ for (const envVar of requiredEnvs) {
   }
 }
 
+// JWT secret validation: fail fast in production, generate ephemeral in development
+const NODE_ENV = process.env.NODE_ENV || 'development';
+let resolvedJwtSecret = process.env.JWT_SECRET;
+
+if (!resolvedJwtSecret) {
+  if (NODE_ENV === 'production') {
+    console.error('[FATAL] JWT_SECRET environment variable is required in production. Exiting.');
+    process.exit(1);
+  } else {
+    resolvedJwtSecret = crypto.randomBytes(32).toString('hex');
+    console.warn('[CONFIG WARNING] JWT_SECRET not set. Generated ephemeral dev secret. Tokens will not survive server restarts.');
+  }
+}
+
 const rawMongoUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/food_delivery_db';
 
+// Email provider configuration
+const emailProvider = process.env.EMAIL_PROVIDER || 'none'; // 'sendgrid' | 'aws-ses' | 'smtp' | 'none'
+
 export const env = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv: NODE_ENV,
   port: parseInt(process.env.PORT || '5000', 10),
   mongoUri: sanitizeMongoUri(rawMongoUri),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
-  jwtSecret: process.env.JWT_SECRET || 'fallback_jwt_secret_dev_key_2026',
+  jwtSecret: resolvedJwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   redisUrl: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
-  isProduction: process.env.NODE_ENV === 'production',
-  isDevelopment: process.env.NODE_ENV === 'development'
+  // Email provider settings
+  emailProvider,
+  sendgridApiKey: process.env.SENDGRID_API_KEY,
+  sesAccessKeyId: process.env.AWS_SES_ACCESS_KEY_ID,
+  sesSecretAccessKey: process.env.AWS_SES_SECRET_ACCESS_KEY,
+  sesRegion: process.env.AWS_SES_REGION || 'us-east-1',
+  smtpHost: process.env.SMTP_HOST,
+  smtpPort: parseInt(process.env.SMTP_PORT || '587', 10),
+  smtpUser: process.env.SMTP_USER,
+  smtpPass: process.env.SMTP_PASS,
+  smtpSecure: process.env.SMTP_SECURE === 'true',
+  adminEmail: process.env.ADMIN_EMAIL,
+  // SMS (Twilio) provider settings
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID,
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN,
+  twilioFromNumber: process.env.TWILIO_FROM_NUMBER,
+  // Push (FCM) provider settings
+  fcmServerKey: process.env.FCM_SERVER_KEY,
+  isProduction: NODE_ENV === 'production',
+  isDevelopment: NODE_ENV === 'development'
 };

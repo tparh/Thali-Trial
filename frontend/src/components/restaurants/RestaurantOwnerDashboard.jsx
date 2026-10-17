@@ -3,6 +3,7 @@ import { Store, Plus, MapPin, Navigation, Utensils, ClipboardList, Clock, Trash2
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
+import { toast } from '../ui/Toast';
 import { apiClient } from '../../services/apiClient';
 import { formatRupees, rupeesToPaise } from '../../utils/money';
 import './RestaurantOwnerDashboard.css';

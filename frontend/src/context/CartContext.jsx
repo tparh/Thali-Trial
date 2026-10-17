@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { toast } from '../components/ui/Toast';
 
 const CartContext = createContext();
 
@@ -24,37 +25,41 @@ export function CartProvider({ children }) {
     }
   }, [cart]);
 
-  const addItem = (restaurant, item) => {
+  const addItem = async (restaurant, item) => {
     if (!restaurant || !item) return;
-    setCart((prev) => {
-      const currentItems = Array.isArray(prev?.items) ? prev.items : [];
-      // Single-restaurant cart invariant enforcement
-      if (prev?.restaurantId && prev.restaurantId !== restaurant._id) {
-        if (!window.confirm(`Your cart contains items from "${prev.restaurantName || 'another restaurant'}". Replace cart with items from "${restaurant.name}"?`)) {
-          return prev;
-        }
-        return {
-          restaurantId: restaurant._id,
-          restaurantName: restaurant.name,
-          items: [{ ...item, quantity: 1 }]
-        };
-      }
+    const current = cart;
+    const currentItems = Array.isArray(current?.items) ? current.items : [];
 
-      const existingIndex = currentItems.findIndex((i) => i._id === item._id);
-      let updatedItems = [];
-      if (existingIndex > -1) {
-        updatedItems = currentItems.map((i, idx) =>
-          idx === existingIndex ? { ...i, quantity: (i.quantity || 1) + 1 } : i
-        );
-      } else {
-        updatedItems = [...currentItems, { ...item, quantity: 1 }];
-      }
+    // Single-restaurant cart invariant enforcement
+    if (current?.restaurantId && current.restaurantId !== restaurant._id) {
+      const confirmed = await toast.confirm(
+        'Different Restaurant',
+        `Your cart contains items from "${current.restaurantName || 'another restaurant'}". Replace cart with items from "${restaurant.name}"?`
+      );
+      if (!confirmed) return;
 
-      return {
+      setCart({
         restaurantId: restaurant._id,
         restaurantName: restaurant.name,
-        items: updatedItems
-      };
+        items: [{ ...item, quantity: 1 }]
+      });
+      return;
+    }
+
+    const existingIndex = currentItems.findIndex((i) => i._id === item._id);
+    let updatedItems = [];
+    if (existingIndex > -1) {
+      updatedItems = currentItems.map((i, idx) =>
+        idx === existingIndex ? { ...i, quantity: (i.quantity || 1) + 1 } : i
+      );
+    } else {
+      updatedItems = [...currentItems, { ...item, quantity: 1 }];
+    }
+
+    setCart({
+      restaurantId: restaurant._id,
+      restaurantName: restaurant.name,
+      items: updatedItems
     });
   };
 

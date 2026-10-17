@@ -112,7 +112,9 @@ export const searchNearby = async ({ longitude, latitude, cuisine, isAcceptingOr
   return restaurants;
 };
 
-// Search restaurants with text, filters, geo, pagination
+// Search restaurants with text, filters, geo, pagination.
+// For queries < 3 chars, falls back to regex-based partial matching
+// (MongoDB $text does not support fuzzy or partial matching).
 export const searchRestaurants = async ({ q, name, cuisine, status, longitude, latitude, maxDistanceKm = 50, page = 1, limit = 20, sort = 'name' }) => {
   const match = {};
   if (cuisine) match.cuisines = cuisine;
@@ -121,7 +123,7 @@ export const searchRestaurants = async ({ q, name, cuisine, status, longitude, l
 
   const pipeline = [];
 
-  if (q) {
+  if (q && q.length >= 3) {
     // Text search must be first stage
     pipeline.push({ $match: { $text: { $search: q } } });
     // Apply other filters after text match
@@ -129,6 +131,17 @@ export const searchRestaurants = async ({ q, name, cuisine, status, longitude, l
     pipeline.push({ $addFields: { score: { $meta: 'textScore' } } });
     pipeline.push({ $sort: { score: { $meta: 'textScore' } } });
     if (sort === 'name') pipeline.push({ $sort: { name: 1 } });
+  } else if (q && q.length < 3) {
+    // Short-query fallback: regex partial match on name/description/cuisines.
+    // The validator already escapes regex special characters, so we use q directly.
+    pipeline.push({ $match: { $or: [
+      { name: { $regex: q, $options: 'i' } },
+      { description: { $regex: q, $options: 'i' } },
+      { cuisines: { $regex: q, $options: 'i' } }
+    ] } });
+    // Apply other filters after regex match
+    if (Object.keys(match).length) pipeline.push({ $match: match });
+    pipeline.push({ $sort: { name: 1 } });
   } else if (longitude && latitude) {
     pipeline.push({
       $geoNear: {

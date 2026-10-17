@@ -2,9 +2,10 @@ import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 import { AppError } from '../errors/AppError.js';
 import { User } from '../../modules/users/userModel.js';
+import { isTokenBlacklisted } from '../../shared/services/cacheService.js';
 
 /**
- * Protect middleware: Verifies JWT token and attaches current user to req.user
+ * Protect middleware: Verifies JWT token, checks blacklist, and attaches current user to req.user
  */
 export const protect = async (req, res, next) => {
   try {
@@ -18,8 +19,14 @@ export const protect = async (req, res, next) => {
       return next(new AppError('Authentication token missing. Please log in.', 401, 'UNAUTHORIZED'));
     }
 
-    // Verify token signature
+    // Verify token signature (includes jti claim)
     const decoded = jwt.verify(token, env.jwtSecret);
+
+    // Check if token is blacklisted (e.g., after logout, password change, or account deletion)
+    const isBlacklisted = await isTokenBlacklisted(decoded.jti);
+    if (isBlacklisted) {
+      return next(new AppError('This token has been revoked. Please log in again.', 401, 'REVOKED_TOKEN'));
+    }
 
     // Check if user still exists
     const currentUser = await User.findById(decoded.id);

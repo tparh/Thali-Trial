@@ -374,3 +374,18 @@ export const getActiveDriverDelivery = async (userId) => {
     .populate('restaurant', 'name location address');
   return delivery;
 };
+
+/**
+ * Reset driver statuses on application restart (P2-3).
+ * Drivers who were ON_DELIVERY or IDLE but are now disconnected
+ * are reset to OFFLINE so they can re-establish their state.
+ */
+export const resetDriverStatusesOnRestart = async () => {
+  // Reset drivers who are not OFFLINE to OFFLINE on restart
+  // This ensures drivers reconnect and re-establish their online status
+  // (DeliveryPartner is already imported at the top of this file)
+  await DeliveryPartner.updateMany(
+    { status: { $ne: 'OFFLINE' } },
+    { $set: { status: 'OFFLINE', isOnline: false } }
+  );
+};

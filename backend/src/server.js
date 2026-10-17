@@ -7,12 +7,20 @@ import { initJobSystem, closeJobSystem } from './shared/jobs/jobSystem.js';
 import { initSocketIO, closeSocketIO } from './shared/socket/socketManager.js';
 import { logger } from './shared/utils/logger.js';
 import { autoSeedIfMissing } from './scripts/seedDevelopmentData.js';
+import { resetDriverStatusesOnRestart } from './modules/delivery/deliveryService.js';
 
 let server;
 
 const startServer = async () => {
   // Connect to MongoDB
   await connectDB();
+
+  // Reset driver statuses on restart (P2-3)
+  try {
+    await resetDriverStatusesOnRestart();
+  } catch (err) {
+    console.warn(`[STARTUP WARNING] Failed to reset driver statuses: ${err.message}`);
+  }
 
   // Auto-seed demo data if missing (development only)
   if (!env.isProduction) {

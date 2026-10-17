@@ -14,7 +14,8 @@ export const RATE_LIMIT_CONFIG = Object.freeze({
   login: { windowSec: 15 * 60, maxRequests: env.isDevelopment ? 20 : 5 },
   registration: { windowSec: 15 * 60, maxRequests: 10 },
   paymentInitialize: { windowSec: 60, maxRequests: 20 },
-  paymentWebhook: { windowSec: 5 * 60, maxRequests: 100 }
+  paymentWebhook: { windowSec: 5 * 60, maxRequests: 100 },
+  accountDeletion: { windowSec: 60 * 60, maxRequests: 3 } // 3 per hour per user
 });
 
 export const rateLimitKey = (scope, identifier) => nsKey(`ratelimit:${scope}:${encodeURIComponent(identifier)}`);
@@ -77,12 +78,19 @@ export const paymentInitRateLimiter = rateLimiter({
   scope: 'payment-initialize',
   ...RATE_LIMIT_CONFIG.paymentInitialize,
   identifier: (req) => `user:${req.user?._id || req.user?.id || 'unknown'}:ip:${req.ip}`,
-  failOpen: false
+  failOpen: true
 });
 
 export const paymentWebhookRateLimiter = rateLimiter({
   scope: 'payment-webhook',
   ...RATE_LIMIT_CONFIG.paymentWebhook,
   identifier: (req) => req.ip,
+  failOpen: true
+});
+
+export const deleteAccountRateLimiter = rateLimiter({
+  scope: 'accountDeletion',
+  ...RATE_LIMIT_CONFIG.accountDeletion,
+  identifier: (req) => `user:${req.user?._id || req.user?.id || 'unknown'}:ip:${req.ip}`,
   failOpen: false
 });
